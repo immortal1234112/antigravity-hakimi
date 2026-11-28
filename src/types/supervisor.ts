@@ -60,6 +60,14 @@ export interface WorkshopPresetPayload {
   nonce?: number;
 }
 
+export interface AgyLifecycleState {
+  enabled: boolean;
+  watcherRunning: boolean;
+  watcherPid: number | null;
+  startupRegistered: boolean;
+  platformSupported: boolean;
+}
+
 export interface QuoteItem {
   id: string;
   category: QuoteBadgeCategory;
@@ -103,6 +111,8 @@ export interface DesktopPetBridge {
   getAgyUsage: () => Promise<AgyUsageSnapshot>;
   refreshAgyUsage: () => Promise<AgyUsageSnapshot>;
   setAgyPollInterval: (seconds: number) => void;
+  getAgyLifecycleState: () => Promise<AgyLifecycleState>;
+  setAgyLifecycleEnabled: (enabled: boolean) => Promise<AgyLifecycleState>;
   getQuotaAlert: () => Promise<QuotaAlertPayload | null>;
   broadcast: (event: string, payload?: unknown) => void;
   onSync: (callback: (event: string, payload?: unknown) => void) => () => void;

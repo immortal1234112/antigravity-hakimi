@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Plus, Settings2, Trash2, Trophy, X } from 'lucide-react';
+import { Link2, Plus, Settings2, Trash2, Trophy, X } from 'lucide-react';
+import { useAgyLifecycle } from '../hooks/useAgyLifecycle';
 import type { AlarmStyle, QuoteCategory, SupervisorConfig } from '../types/supervisor';
 
 interface SettingsPanelProps {
@@ -48,6 +49,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   embedded = false,
 }) => {
   const [newQuote, setNewQuote] = useState('');
+  const lifecycle = useAgyLifecycle();
 
   if (!open && !embedded) return null;
 
@@ -106,6 +108,35 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <span>已累计准点下班跑路</span>
           </div>
           <strong className="streak-count">{config.escapeStreak} 次</strong>
+        </div>
+
+        {/* AGY Auto Start / Stop quick switch */}
+        <div className="settings-group lifecycle-card">
+          <div className="lifecycle-header">
+            <div className="lifecycle-title-wrap">
+              <Link2 size={15} color="#7da0ff" />
+              <div>
+                <div className="settings-group-title" style={{ margin: 0 }}>
+                  联动 Antigravity 自动启停
+                </div>
+                <div className="lifecycle-sub">
+                  启动 Antigravity 时自动拉起桌宠，关闭时自动退出
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={lifecycle.state.enabled}
+              disabled={lifecycle.busy}
+              onClick={() => void lifecycle.toggleEnabled(!lifecycle.state.enabled)}
+              className={`star-switch ${lifecycle.state.enabled ? 'is-on' : ''}`}
+              title={lifecycle.state.enabled ? '点击关闭联动' : '点击开启联动'}
+            >
+              <span className="star-switch-thumb" />
+            </button>
+          </div>
         </div>
 
         {/* Pet size section */}

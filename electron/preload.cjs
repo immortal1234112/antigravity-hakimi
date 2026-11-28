@@ -40,6 +40,9 @@ contextBridge.exposeInMainWorld('desktopPet', {
   setAgyPollInterval: (seconds) => {
     ipcRenderer.send('agy:set-poll-interval', seconds);
   },
+  getAgyLifecycleState: () => ipcRenderer.invoke('agy:get-lifecycle-state'),
+  setAgyLifecycleEnabled: (enabled) =>
+    ipcRenderer.invoke('agy:set-lifecycle-enabled', Boolean(enabled)),
   getQuotaAlert: () => ipcRenderer.invoke('pet:get-quota-alert'),
   broadcast: (event, payload) => {
     ipcRenderer.send('pet:broadcast', { event, payload });

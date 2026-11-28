@@ -12,6 +12,15 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { createAgyMonitor, createOfflineSnapshot } = require('./agyMonitor.cjs');
+const {
+  detectAntigravityAppPids,
+  getLifecycleState,
+  getPetPidFile,
+  removePidFile,
+  setLifecycleEnabled,
+  startWatcher,
+  writePidFile,
+} = require('./lifecycleManager.cjs');
 
 const isDev = process.argv.includes('--dev');
 const PET_SIZE_MIN = 110;
@@ -66,6 +75,68 @@ let lastDragEdgeHint = 'none';
 let agyMonitor = null;
 let latestQuotaAlert = null;
 let pendingPanelPreset = null;
+let followAgyLifecycle = false;
+let lifecycleTimer = null;
+let seenAgyAliveInSession = false;
+let agyOfflineTicks = 0;
+let rebuildTrayMenu = null;
+
+const PROJECT_ROOT = path.resolve(__dirname, '..');
+
+function syncAutoCloseTimer(enabled) {
+  if (lifecycleTimer) {
+    clearInterval(lifecycleTimer);
+    lifecycleTimer = null;
+  }
+  seenAgyAliveInSession = Boolean(enabled) && process.argv.includes('--launched-by-watcher');
+  agyOfflineTicks = 0;
+  if (!enabled) return;
+
+  let checkInFlight = false;
+  const checkTick = async () => {
+    if (checkInFlight) return;
+    checkInFlight = true;
+    try {
+      const pids = await detectAntigravityAppPids();
+      if (pids.length > 0) {
+        seenAgyAliveInSession = true;
+        agyOfflineTicks = 0;
+        return;
+      }
+      if (!seenAgyAliveInSession) return;
+      agyOfflineTicks += 1;
+      if (agyOfflineTicks >= 2) {
+        if (lifecycleTimer) {
+          clearInterval(lifecycleTimer);
+          lifecycleTimer = null;
+        }
+        app.quit();
+      }
+    } finally {
+      checkInFlight = false;
+    }
+  };
+
+  void checkTick();
+  lifecycleTimer = setInterval(() => {
+    void checkTick();
+  }, 2500);
+  if (typeof lifecycleTimer.unref === 'function') {
+    lifecycleTimer.unref();
+  }
+}
+
+function applyLifecycleToggle(enabled) {
+  const nextState = setLifecycleEnabled(Boolean(enabled), {
+    projectRoot: PROJECT_ROOT,
+    stateDir: app.getPath('userData'),
+  });
+  followAgyLifecycle = nextState.enabled;
+  syncAutoCloseTimer(followAgyLifecycle);
+  if (rebuildTrayMenu) rebuildTrayMenu();
+  broadcastAll('agy-lifecycle-update', nextState, -1);
+  return nextState;
+}
 
 function startStaticServer() {
   if (isDev) return Promise.resolve(5173);
@@ -650,6 +721,14 @@ function createTray() {
         },
       },
       {
+        label: '🔗 跟随 AGY 自动启停',
+        type: 'checkbox',
+        checked: followAgyLifecycle,
+        click: (item) => {
+          applyLifecycleToggle(item.checked);
+        },
+      },
+      {
         label: '◀️ 贴靠屏幕左侧',
         click: () => dockPetToEdge('left'),
       },
@@ -687,7 +766,10 @@ function createTray() {
       },
     ]);
 
-  tray.setContextMenu(buildMenu());
+  rebuildTrayMenu = () => {
+    if (tray) tray.setContextMenu(buildMenu());
+  };
+  rebuildTrayMenu();
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -870,6 +952,17 @@ if (!gotLock) {
       agyMonitor?.setPollIntervalSec(seconds);
     });
 
+    ipcMain.handle('agy:get-lifecycle-state', () => {
+      return getLifecycleState({
+        projectRoot: PROJECT_ROOT,
+        stateDir: app.getPath('userData'),
+      });
+    });
+
+    ipcMain.handle('agy:set-lifecycle-enabled', (_event, enabled) => {
+      return applyLifecycleToggle(Boolean(enabled));
+    });
+
     ipcMain.on('pet:close-window', (event) => {
       const win = BrowserWindow.fromWebContents(event.sender);
       if (win && !win.isDestroyed() && win !== petWin) {
@@ -897,6 +990,22 @@ if (!gotLock) {
       }
     });
 
+    writePidFile(getPetPidFile(app.getPath('userData')), process.pid);
+
+    const initLifecycle = getLifecycleState({
+      projectRoot: PROJECT_ROOT,
+      stateDir: app.getPath('userData'),
+    });
+    followAgyLifecycle = initLifecycle.enabled;
+    if (rebuildTrayMenu) rebuildTrayMenu();
+    if (followAgyLifecycle) {
+      startWatcher({
+        projectRoot: PROJECT_ROOT,
+        stateDir: app.getPath('userData'),
+      });
+      syncAutoCloseTimer(true);
+    }
+
     agyMonitor = createAgyMonitor({
       pollIntervalSec: 45,
       onUpdate: (snapshot) => {
@@ -909,6 +1018,19 @@ if (!gotLock) {
 }
 
 app.on('will-quit', () => {
+  if (lifecycleTimer) {
+    clearInterval(lifecycleTimer);
+    lifecycleTimer = null;
+  }
+  removePidFile(getPetPidFile(app.getPath('userData')), process.pid);
+  if (tray) {
+    try {
+      tray.destroy();
+    } catch {
+      // ignore tray destroy errors
+    }
+    tray = null;
+  }
   if (agyMonitor) {
     agyMonitor.stop();
     agyMonitor = null;

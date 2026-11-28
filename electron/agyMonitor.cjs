@@ -215,6 +215,17 @@ function discoverFromDaemonFiles(dirs) {
   return scanDaemonDirs(dirs).candidates;
 }
 
+function getActiveAgyPids(dirs) {
+  const { candidates } = scanDaemonDirs(dirs);
+  const pids = new Set();
+  for (const c of candidates) {
+    if (c.alive && Number.isInteger(c.pid) && c.pid > 0) {
+      pids.add(c.pid);
+    }
+  }
+  return Array.from(pids).sort((a, b) => a - b);
+}
+
 function discoverFromEnv() {
   const rawAddr = process.env.ANTIGRAVITY_LS_ADDRESS;
   const rawCsrf = process.env.ANTIGRAVITY_CSRF_TOKEN;
@@ -903,6 +914,7 @@ module.exports = {
   discoverFromDaemonFiles,
   discoverFromEnv,
   extractPlanName,
+  getActiveAgyPids,
   getLoopbackHttpsAgent,
   parseQuotaSummaryPayload,
   postLoopbackRpc,

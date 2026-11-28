@@ -2529,3 +2529,104 @@ input[type="range"].star-slider.size-slider-wide {
 .alarm-leave-btn:hover {
   background: rgba(249, 115, 22, 0.34);
 }
+
+/* Antigravity Lifecycle Switch */
+.lifecycle-card {
+  border-color: rgba(125, 160, 255, 0.24);
+  background: linear-gradient(120deg, rgba(125, 160, 255, 0.08), rgba(139, 92, 246, 0.08));
+}
+
+.lifecycle-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lifecycle-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.lifecycle-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: rgba(221, 214, 254, 0.72);
+}
+
+.star-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 23, 42, 0.72);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.star-switch.is-on {
+  border-color: rgba(52, 211, 153, 0.7);
+  background: rgba(16, 185, 129, 0.45);
+}
+
+.star-switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.star-switch-thumb {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.star-switch.is-on .star-switch-thumb {
+  transform: translateX(20px);
+  background: #a7f3d0;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.6);
+}
+
+.lifecycle-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lifecycle-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.25);
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+
+.lifecycle-pill.is-ok {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(16, 185, 129, 0.15);
+  color: #a7f3d0;
+}
+
+.lifecycle-tip {
+  font-size: 11px;
+  color: rgba(221, 214, 254, 0.66);
+}
+
+.lifecycle-tip code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fde68a;
+}
+
+.lifecycle-error {
+  font-size: 11px;
+  color: #fda4af;
+}

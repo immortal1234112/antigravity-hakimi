@@ -3,11 +3,13 @@ import {
   Activity,
   AlertTriangle,
   Coffee,
+  Link2,
   Radar,
   RefreshCw,
   ShieldCheck,
   Stamp,
 } from 'lucide-react';
+import { useAgyLifecycle } from '../hooks/useAgyLifecycle';
 import {
   formatResetDuration,
   getAgyHealthColor,
@@ -75,6 +77,7 @@ export const UsageRadarPanel: React.FC<UsageRadarPanelProps> = ({
   onGenerateQuotaLeaveCard,
   onTestQuotaAlarm,
 }) => {
+  const lifecycle = useAgyLifecycle();
   const healthColor = getAgyHealthColor(health);
   const fetchedTime = new Date(snapshot.fetchedAt).toTimeString().slice(0, 8);
   const healthLabel =
@@ -324,6 +327,55 @@ export const UsageRadarPanel: React.FC<UsageRadarPanelProps> = ({
               <span>低额度自动变脸（黄灯探头提醒 / 红灯 BAN 裁决窗）</span>
             </label>
           </div>
+        </div>
+
+        {/* Antigravity Lifecycle Auto Start / Stop */}
+        <div className="settings-group lifecycle-card">
+          <div className="lifecycle-header">
+            <div className="lifecycle-title-wrap">
+              <Link2 size={15} color="#7da0ff" />
+              <div>
+                <div className="settings-group-title" style={{ margin: 0 }}>
+                  跟随 Antigravity 自动启停
+                </div>
+                <div className="lifecycle-sub">
+                  开启后：启动 Antigravity 自动拉起桌宠，关闭 Antigravity 自动退出桌宠
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={lifecycle.state.enabled}
+              disabled={lifecycle.busy}
+              onClick={() => void lifecycle.toggleEnabled(!lifecycle.state.enabled)}
+              className={`star-switch ${lifecycle.state.enabled ? 'is-on' : ''}`}
+              title={lifecycle.state.enabled ? '点击关闭联动' : '点击开启联动'}
+            >
+              <span className="star-switch-thumb" />
+            </button>
+          </div>
+
+          <div className="lifecycle-pills">
+            {isDesktop ? (
+              <>
+                <span className={`lifecycle-pill ${lifecycle.state.watcherRunning ? 'is-ok' : ''}`}>
+                  守护脚本：{lifecycle.state.watcherRunning ? '运行中' : '未运行'}
+                </span>
+                <span className={`lifecycle-pill ${lifecycle.state.startupRegistered ? 'is-ok' : ''}`}>
+                  开机自启守护：{lifecycle.state.startupRegistered ? '已注册' : '未注册'}
+                </span>
+              </>
+            ) : (
+              <span className="lifecycle-pill">网页调试模式（桌面版内开关真实生效）</span>
+            )}
+          </div>
+
+          <div className="lifecycle-tip">
+            也可随时双击根目录 <code>联动Antigravity自动启停.bat</code> 在不启动桌宠时开关。
+          </div>
+          {lifecycle.error && <div className="lifecycle-error">{lifecycle.error}</div>}
         </div>
 
         {/* Workshop & Alarm Linkage */}
