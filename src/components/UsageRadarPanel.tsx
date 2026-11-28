@@ -357,7 +357,7 @@ export const UsageRadarPanel: React.FC<UsageRadarPanelProps> = ({
 
         <div className="radar-safety-foot">
           <Coffee size={13} />
-          <span>只读红线：仅本地查询配额接口（RetrieveUserQuotaSummary / GetUserStatus），不注入任何 Prompt，不占用额外 LLM Token。</span>
+          <span>只读红线：仅本地查询 RetrieveUserQuotaSummary，不注入任何 Prompt，不占用额外 LLM Token。</span>
         </div>
       </div>
     </div>

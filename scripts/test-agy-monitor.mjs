@@ -10,42 +10,15 @@ const {
   GET_USER_STATUS_PATH,
   RETRIEVE_QUOTA_SUMMARY_PATH,
   clampPollIntervalSec,
-  classifyModelPool,
   createAgyMonitor,
   createOfflineSnapshot,
   discoverFromDaemonFiles,
-  extractGenericQuotaEntries,
+  extractPlanName,
   getLoopbackHttpsAgent,
-  parseCombinedQuotaResponses,
-  parseCommandLineArgs,
-  parseNetstatListeningPorts,
   parseQuotaSummaryPayload,
-  parseUserStatusPayload,
-  postGetUserStatus,
 } = require('../electron/agyMonitor.cjs');
 
-// 1. parseCommandLineArgs tests
-{
-  const cmd1 =
-    '"C:\\Users\\demo\\AppData\\Local\\Programs\\Antigravity\\resources\\app\\extensions\\antigravity\\bin\\language_server_windows_x64.exe" --enable_lsp --extension_server_port=51234 --csrf_token "tok_abc_123"';
-  const res1 = parseCommandLineArgs(cmd1);
-  assert.equal(res1.isAntigravity, true);
-  assert.equal(res1.csrfToken, 'tok_abc_123');
-  assert.deepEqual(res1.candidatePorts, [51234]);
-
-  const cmd2 =
-    'language_server.exe --csrf_token=plain_token_99 --https_server_port 60123 --http_server_port 60124';
-  const res2 = parseCommandLineArgs(cmd2);
-  assert.equal(res2.isAntigravity, false);
-  assert.equal(res2.csrfToken, 'plain_token_99');
-  assert.deepEqual(res2.candidatePorts, [60123, 60124]);
-
-  const res3 = parseCommandLineArgs('');
-  assert.equal(res3.csrfToken, null);
-  assert.deepEqual(res3.candidatePorts, []);
-}
-
-// 2. discoverFromDaemonFiles tests using temporary synthetic files
+// 1. discoverFromDaemonFiles tests using temporary synthetic files
 {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agy-daemon-test-'));
   try {
@@ -82,23 +55,7 @@ const {
   }
 }
 
-// 3. parseNetstatListeningPorts tests
-{
-  const netstatSample = [
-    'Active Connections',
-    '  Proto  Local Address          Foreign Address        State           PID',
-    '  TCP    127.0.0.1:51235        0.0.0.0:0              LISTENING       4242',
-    '  TCP    127.0.0.1:51236        127.0.0.1:59001        ESTABLISHED     4242',
-    '  TCP    [::1]:51237            [::]:0                 LISTENING       4242',
-    '  TCP    127.0.0.1:9999         0.0.0.0:0              LISTENING       1111',
-  ].join('\r\n');
-
-  const map = parseNetstatListeningPorts(netstatSample, new Set([4242]));
-  assert.deepEqual(map.get(4242), [51235, 51237]);
-  assert.equal(map.has(1111), false);
-}
-
-// 4. parseQuotaSummaryPayload with Antigravity 2.x `{ response: { groups: [...] } }` wrapper, disabled bucket, and untouched 100%
+// 2. parseQuotaSummaryPayload ({ response: { groups } }, disabled bucket, untouched 100%)
 {
   const fetchedAt = Date.parse('2026-11-28T04:00:00Z');
   const wrappedResponse = {
@@ -142,8 +99,12 @@ const {
     },
   };
 
-  const snap = parseQuotaSummaryPayload(wrappedResponse, fetchedAt);
+  const snap = parseQuotaSummaryPayload(wrappedResponse, fetchedAt, {
+    planName: 'Ultra',
+    source: 'daemon:hub_58442.json · RetrieveUserQuotaSummary',
+  });
   assert.equal(snap.status, 'connected');
+  assert.equal(snap.planName, 'Ultra');
   assert.equal(snap.pools.length, 4);
   assert.deepEqual(
     snap.pools.map((p) => p.key),
@@ -152,11 +113,9 @@ const {
   assert.equal(snap.lowestRemainingPercent, 78);
   assert.equal(snap.primaryPoolKey, 'gemini-5h');
   assert.equal(snap.nextResetIso, '2026-11-28T08:06:00Z');
-  // Untouched 100% buckets should clear nominal reset countdown
   assert.equal(snap.pools[2].resetTimeIso, null);
   assert.equal(snap.pools[3].resetTimeIso, null);
 
-  // Disabled 5h bucket when weekly is 0%
   const disabledSummary = {
     response: {
       groups: [
@@ -187,141 +146,20 @@ const {
   assert.equal(locked5h.remainingPercent, 0);
 }
 
-// 5. Authoritative RetrieveUserQuotaSummary ignores stale GetUserStatus pools (e.g. Claude 20%, Orchestrator)
+// 3. extractPlanName, scoped TLS, offline snapshot & clamp
 {
-  const authoritativeSummary = {
-    response: {
-      groups: [
-        {
-          displayName: 'Gemini Models',
-          buckets: [
-            {
-              bucketId: 'gemini-5h',
-              remainingFraction: 0.78,
-              resetTime: '2026-11-28T08:06:00Z',
-            },
-            {
-              bucketId: 'gemini-weekly',
-              remainingFraction: 0.83,
-              resetTime: '2026-12-04T10:00:00Z',
-            },
-          ],
-        },
-        {
-          displayName: 'Claude and GPT models',
-          buckets: [
-            { bucketId: '3p-5h', remainingFraction: 1 },
-            { bucketId: '3p-weekly', remainingFraction: 1 },
-          ],
-        },
-      ],
-    },
-  };
-
-  const staleUserStatus = {
-    userStatus: {
-      userTier: { name: 'Ultra' },
-      planStatus: { planInfo: { planName: 'Pro' } },
-      cascadeModelConfigData: {
-        clientModelConfigs: [
-          {
-            label: 'Claude Opus 5.5 (Low)',
-            modelOrAlias: { model: 'CLAUDE_OPUS' },
-            quotaInfo: { remainingFraction: 0.2, resetTime: '2026-12-01T00:00:00Z' },
-          },
-          {
-            label: 'Orchestrator (Argon)',
-            modelOrAlias: { model: 'ORCHESTRATOR_ARGON' },
-            quotaInfo: { remainingFraction: 0.81, resetTime: '2026-11-28T08:07:00Z' },
-          },
-        ],
+  assert.equal(
+    extractPlanName({
+      userStatus: {
+        userTier: { name: 'Ultra' },
+        planStatus: { planInfo: { planName: 'Pro' } },
       },
-    },
-  };
-
-  const combined = parseCombinedQuotaResponses(
-    { quotaSummaryRaw: authoritativeSummary, userStatusRaw: staleUserStatus },
-    Date.parse('2026-11-28T04:00:00Z'),
-    { sourceLabel: 'daemon:hub_58442.json' }
+    }),
+    'Ultra'
   );
-
-  assert.equal(combined.planName, 'Ultra');
-  assert.equal(combined.pools.length, 4);
-  assert.equal(combined.lowestRemainingPercent, 78);
-  assert.equal(combined.primaryPoolKey, 'gemini-5h');
-  assert.equal(combined.source, 'daemon:hub_58442.json · RetrieveUserQuotaSummary');
-  assert.equal(combined.pools.some((p) => /Orchestrator/i.test(p.name)), false);
-}
-
-// 6. Fallback merging when RetrieveUserQuotaSummary returns ONLY 3P group
-{
-  const summary3pOnly = {
-    response: {
-      groups: [
-        {
-          displayName: 'Claude and GPT models',
-          buckets: [
-            {
-              bucketId: '3p-5h',
-              remainingFraction: 0.45,
-              resetTime: '2026-11-28T06:30:00Z',
-            },
-          ],
-        },
-      ],
-    },
-  };
-
-  const userStatusGemini = {
-    userStatus: {
-      planStatus: { planInfo: { planName: 'Pro' } },
-      cascadeModelConfigData: {
-        clientModelConfigs: [
-          {
-            label: 'Gemini 4 Neon (High)',
-            modelOrAlias: { model: 'GEMINI_NEON' },
-            quotaInfo: { remainingFraction: 0.76, resetTime: '2026-11-28T06:00:00Z' },
-          },
-          {
-            label: 'Claude Opus 5.5',
-            modelOrAlias: { model: 'CLAUDE' },
-            quotaInfo: { remainingFraction: 0.2, resetTime: '2026-11-28T06:30:00Z' },
-          },
-        ],
-      },
-    },
-  };
-
-  const merged = parseCombinedQuotaResponses(
-    { quotaSummaryRaw: summary3pOnly, userStatusRaw: userStatusGemini },
-    Date.parse('2026-11-28T04:00:00Z'),
-    { sourceLabel: 'daemon:hub_58442.json' }
-  );
-
-  assert.equal(merged.pools.length, 2);
-  assert.equal(merged.lowestRemainingPercent, 45);
-  assert.equal(merged.source, 'daemon:hub_58442.json · RetrieveUserQuotaSummary · GetUserStatus');
-}
-
-// 7. extractGenericQuotaEntries, scoped TLS, offline snapshot & clamp
-{
-  const weird = {
-    payload: {
-      tiers: [
-        {
-          name: 'Gemini Pro',
-          quotaInfo: { remainingPercentage: 64, resetTime: '2026-11-28T10:00:00Z' },
-        },
-      ],
-    },
-  };
-  const generic = extractGenericQuotaEntries(weird);
-  assert.equal(generic.pools.length, 1);
-  assert.equal(generic.pools[0].remainingPercent, 64);
 
   assert.equal(process.env.NODE_TLS_REJECT_UNAUTHORIZED, undefined);
-  const agent = getLoopbackHttpsAgent();
-  assert.equal(agent.options.rejectUnauthorized, false);
+  assert.equal(getLoopbackHttpsAgent().options.rejectUnauthorized, false);
 
   const offline = createOfflineSnapshot();
   assert.equal(offline.status, 'offline');
@@ -331,21 +169,34 @@ const {
   assert.equal(clampPollIntervalSec(10), 30);
   assert.equal(clampPollIntervalSec(45), 45);
   assert.equal(clampPollIntervalSec(999), 120);
-  assert.equal(classifyModelPool('Orchestrator (Argon)', 'ORCHESTRATOR').key, 'gemini-pro');
 }
 
-// 8. Full createAgyMonitor + postGetUserStatus against local mock HTTP server
+// 4. createAgyMonitor against local mock HTTP server (normal, 504->{} recovery, 503 cache hold, ignores legacy GetUserStatus quotas)
 {
+  let mode = 'normal';
   let receivedHeaders = null;
-  let receivedSummaryBody = null;
+  let lastSummaryBody = null;
+
   const server = http.createServer((req, res) => {
     receivedHeaders = req.headers;
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const bodyText = Buffer.concat(chunks).toString('utf8');
+      const parsedBody = bodyText ? JSON.parse(bodyText) : {};
+
       if (req.url === RETRIEVE_QUOTA_SUMMARY_PATH) {
-        receivedSummaryBody = JSON.parse(bodyText);
+        lastSummaryBody = parsedBody;
+        if (mode === 'forceRefresh504' && parsedBody.forceRefresh === true) {
+          res.writeHead(504);
+          res.end('Gateway Timeout');
+          return;
+        }
+        if (mode === 'allSummary503') {
+          res.writeHead(503);
+          res.end('Service Unavailable');
+          return;
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -354,23 +205,15 @@ const {
                 {
                   displayName: 'Gemini Models',
                   buckets: [
-                    {
-                      bucketId: 'gemini-weekly',
-                      remainingFraction: 0.83,
-                      resetTime: '2026-12-04T10:00:00Z',
-                    },
-                    {
-                      bucketId: 'gemini-5h',
-                      remainingFraction: 0.78,
-                      resetTime: '2026-11-28T08:06:00Z',
-                    },
+                    { bucketId: 'gemini-5h', remainingFraction: 0.78, resetTime: '2026-11-28T08:06:00Z' },
+                    { bucketId: 'gemini-weekly', remainingFraction: 0.83, resetTime: '2026-12-04T10:00:00Z' },
                   ],
                 },
                 {
                   displayName: 'Claude and GPT models',
                   buckets: [
-                    { bucketId: '3p-weekly', remainingFraction: 1 },
                     { bucketId: '3p-5h', remainingFraction: 1 },
+                    { bucketId: '3p-weekly', remainingFraction: 1 },
                   ],
                 },
               ],
@@ -381,6 +224,7 @@ const {
       }
 
       if (req.url === GET_USER_STATUS_PATH) {
+        // Return stale Claude 20% in GetUserStatus — monitor must ONLY extract planName and NEVER read quotaInfo
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -411,37 +255,55 @@ const {
   const port = typeof address === 'object' && address ? address.port : 0;
 
   try {
-    const raw = await postGetUserStatus({
-      protocol: 'http',
-      port,
-      csrfToken: 'unit_test_csrf',
-    });
-    assert.equal(receivedHeaders['connect-protocol-version'], '1');
-    assert.equal(receivedHeaders['x-codeium-csrf-token'], 'unit_test_csrf');
-    assert.equal(parseUserStatusPayload(raw).lowestRemainingPercent, 20);
-
     const monitor = createAgyMonitor({
       discoverCandidates: async () => [
         {
-          sourceLabel: 'daemon:hub_mock.json',
+          sourceLabel: 'daemon:hub_58442.json',
           csrfToken: 'secret_mock_token_never_leak',
           targets: [{ protocol: 'http', host: '127.0.0.1', port }],
         },
       ],
     });
 
-    const snap = await monitor.refresh();
-    assert.deepEqual(receivedSummaryBody, { forceRefresh: true });
-    assert.equal(snap.status, 'connected');
-    assert.equal(snap.planName, 'Pro');
-    assert.equal(snap.lowestRemainingPercent, 78);
-    assert.equal(snap.primaryPoolKey, 'gemini-5h');
-    assert.equal(snap.pools.length, 4);
-    assert.equal(snap.source, 'daemon:hub_mock.json · RetrieveUserQuotaSummary');
-    assert.equal(JSON.stringify(snap).includes('secret_mock_token_never_leak'), false);
+    // Normal poll
+    const snap1 = await monitor.refresh();
+    assert.deepEqual(lastSummaryBody, { forceRefresh: true });
+    assert.equal(receivedHeaders['connect-protocol-version'], '1');
+    assert.equal(receivedHeaders['x-codeium-csrf-token'], 'secret_mock_token_never_leak');
+    assert.equal(snap1.status, 'connected');
+    assert.equal(snap1.planName, 'Pro');
+    assert.equal(snap1.lowestRemainingPercent, 78);
+    assert.equal(snap1.primaryPoolKey, 'gemini-5h');
+    assert.equal(snap1.pools.length, 4);
+    assert.equal(JSON.stringify(snap1).includes('secret_mock_token_never_leak'), false);
+
+    // forceRefresh 504 -> retries {} and gets 78%
+    mode = 'forceRefresh504';
+    const snap2 = await monitor.refresh();
+    assert.equal(snap2.lowestRemainingPercent, 78);
+
+    // Subsequent transient 503 preserves last good 78% summary (never falls back to Claude 20%)
+    mode = 'allSummary503';
+    const snap3 = await monitor.refresh();
+    assert.equal(snap3.lowestRemainingPercent, 78);
+    assert.equal(snap3.pools.some((p) => p.key === 'claude'), false);
+
+    // Cold start with 503 goes cleanly offline instead of reading legacy GetUserStatus
+    const coldMonitor = createAgyMonitor({
+      discoverCandidates: async () => [
+        {
+          sourceLabel: 'daemon:hub_58442.json',
+          csrfToken: 'tok_cold',
+          targets: [{ protocol: 'http', host: '127.0.0.1', port }],
+        },
+      ],
+    });
+    const snap4 = await coldMonitor.refresh();
+    assert.equal(snap4.status, 'offline');
+    assert.equal(snap4.pools.length, 0);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 }
 
-console.log('All Antigravity 2.x agyMonitor unit tests passed!');
+console.log('All Antigravity 2.x-only agyMonitor unit tests passed!');
