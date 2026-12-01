@@ -24,6 +24,7 @@ import {
 import { AgyMiniPopover } from './components/AgyMiniPopover';
 import { CyberPet } from './components/CyberPet';
 import { DesktopAlarmWindow } from './components/DesktopAlarmWindow';
+import { DesktopGameWindow } from './components/DesktopGameWindow';
 import { DesktopPanelWindow } from './components/DesktopPanelWindow';
 import { DesktopPetView } from './components/DesktopPetView';
 import { OvertimeBanModal } from './components/OvertimeBanModal';
@@ -955,6 +956,9 @@ export function App() {
     const tab: PanelTab =
       rawTab === 'settings' || rawTab === 'radar' ? rawTab : 'workshop';
     return <DesktopPanelWindow initialTab={tab} />;
+  }
+  if (mode === 'desktop-game') {
+    return <DesktopGameWindow />;
   }
   if (mode === 'desktop-alarm') {
     const styleParam = params.get('style');

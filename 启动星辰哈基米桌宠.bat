@@ -2,7 +2,10 @@
 setlocal
 pushd "%~dp0"
 
-if not exist "dist\index.html" (
+set "NEED_BUILD=0"
+if not exist "dist\index.html" set "NEED_BUILD=1"
+if not exist "dist\minigame\index.html" set "NEED_BUILD=1"
+if "%NEED_BUILD%"=="1" (
   echo Building Cyber Hajimi Pet...
   call npm.cmd run build
   if errorlevel 1 (

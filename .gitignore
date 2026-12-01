@@ -1,8 +1,10 @@
 # Dependencies
 node_modules/
+小游戏/node_modules/
 
 # Build outputs
 dist/
+小游戏/dist/
 *.tsbuildinfo
 
 # Generated sprite verification sheets

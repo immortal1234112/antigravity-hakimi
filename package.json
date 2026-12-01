@@ -6,7 +6,8 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node scripts/build-minigame.mjs",
+    "build:game": "node scripts/build-minigame.mjs",
     "preview": "vite preview",
     "process-sprites": "node scripts/process-sprites.mjs",
     "process-edge-sprites": "python scripts/process-edge-sprites.py",

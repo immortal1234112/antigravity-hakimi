@@ -28,9 +28,16 @@ contextBridge.exposeInMainWorld('desktopPet', {
   openPanel: (tab = 'settings', preset = null) => {
     ipcRenderer.send('pet:open-panel', { tab, preset });
   },
+  openGame: () => {
+    ipcRenderer.send('pet:open-game');
+  },
   openAlarm: (style, quotaAlert = null) => {
     ipcRenderer.send('pet:open-alarm', { style, quotaAlert });
   },
+  minimizeCurrentWindow: () => {
+    ipcRenderer.send('pet:minimize-window');
+  },
+  toggleMaximizeCurrentWindow: () => ipcRenderer.invoke('pet:toggle-maximize-window'),
   closeCurrentWindow: () => {
     ipcRenderer.send('pet:close-window');
   },

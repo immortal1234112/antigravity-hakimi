@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MessageSquareQuote, Radar, Settings2 } from 'lucide-react';
+import { Flame, MessageSquareQuote, Radar, Settings2 } from 'lucide-react';
 import {
   makeAgyCriticalQuote,
   makeAgyWarningQuote,
@@ -432,6 +432,14 @@ export const DesktopPetView: React.FC = () => {
             title="控制台"
           >
             <Settings2 size={13} />
+          </button>
+          <button
+            type="button"
+            className="desk-tool-btn"
+            onClick={() => window.desktopPet?.openGame()}
+            title="赛博炼蛊"
+          >
+            <Flame size={13} />
           </button>
         </div>
 

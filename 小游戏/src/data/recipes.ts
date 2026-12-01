@@ -1,0 +1,88 @@
+import { RecipeDef } from '../types/game';
+
+export const RECIPES: RecipeDef[] = [
+  {
+    id: 'rec_legacy_dep',
+    inputs: ['mat_legacy', 'mat_legacy'],
+    outputId: 'gu_legacy_dep',
+    hint: '两坨祖传逻辑堆在一起，能叠高盾但会借下技术债与 404……',
+    archetype: '甩锅流',
+  },
+  {
+    id: 'rec_feature_not_bug',
+    inputs: ['mat_legacy', 'mat_bug'],
+    outputId: 'gu_feature_not_bug',
+    hint: '祖传代码遇到终端飘红，出牌越多“系统特性”威力越大。',
+    archetype: '连击过牌流',
+  },
+  {
+    id: 'rec_all_nighter',
+    inputs: ['mat_coffee', 'mat_doc'],
+    outputId: 'gu_all_nighter',
+    hint: '提神灵液配无穷无尽的文档，爆出巨额真元但炉温飙升、债务暴涨。',
+    archetype: '连击过牌流',
+  },
+  {
+    id: 'rec_hotfix',
+    inputs: ['mat_coffee', 'mat_bug'],
+    outputId: 'gu_hotfix',
+    hint: '灌下续命咖啡直接对着报错开改，【递归】连击爆发惊人。',
+    archetype: '连击过牌流',
+  },
+  {
+    id: 'rec_prod_nuke',
+    inputs: ['mat_bug', 'mat_bug'],
+    outputId: 'gu_prod_nuke',
+    hint: '双倍报错叠加炸炉产出的 404 废蛊，越吞噬越毁天灭地。',
+    archetype: '邪道炸炉流',
+  },
+  {
+    id: 'rec_scope_dodge',
+    inputs: ['mat_slacking', 'mat_doc'],
+    outputId: 'gu_scope_dodge',
+    hint: '用摸鱼的心态面对需求文档，一口气把所有【技术债】甩给 Boss！',
+    archetype: '甩锅流',
+  },
+  {
+    id: 'rec_slack_heal',
+    inputs: ['mat_slacking', 'mat_coffee'],
+    outputId: 'gu_slack_heal',
+    hint: '摸鱼时间慢品冰美式，大幅降低炉温防炸炉并恢复 SAN 值。',
+    archetype: '风控超频流',
+  },
+  {
+    id: 'rec_git_reset',
+    inputs: ['mat_cicada', 'mat_bug'],
+    outputId: 'gu_git_reset',
+    hint: '以光阴奇虫强行回溯满屏报错，抹除天劫护盾并回满真元。',
+    archetype: '风控超频流',
+  },
+  {
+    id: 'rec_rollback',
+    inputs: ['mat_cicada', 'mat_legacy'],
+    outputId: 'gu_rollback',
+    hint: '春秋蝉与祖传逻辑共鸣，留手【温养】叠盾并净化全手牌污染。',
+    archetype: '憋大招流',
+  },
+  {
+    id: 'rec_permaban',
+    inputs: ['mat_ban', '*'],
+    outputId: 'gu_permaban',
+    hint: '红牌风控之力霸道无比，与任意基础蛊材都能炼出绝对封禁。',
+    archetype: '风控超频流',
+  },
+  {
+    id: 'rec_standby',
+    inputs: ['mat_hakimi', 'mat_coffee'],
+    outputId: 'gu_standby',
+    hint: '给星辰哈基米喝一口冰美式，精准将炉温锁定至 60% 超频区间！',
+    archetype: '风控超频流',
+  },
+  {
+    id: 'rec_unplug',
+    inputs: ['mat_hakimi', 'mat_slacking'],
+    outputId: 'gu_unplug',
+    hint: '当哈基米也开始摸鱼时，【温养】几回合后一脚踢爆服务器总闸。',
+    archetype: '憋大招流',
+  },
+];

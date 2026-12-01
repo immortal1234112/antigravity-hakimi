@@ -29,6 +29,7 @@ const PET_SIZE_DEFAULT = 172;
 const EDGE_SNAP_OUTER = 34;
 const EDGE_SNAP_INNER = 14;
 const PREFERRED_PORT = 17325;
+const GAME_ASPECT_RATIO = 16 / 10;
 
 function clampPetSize(size) {
   if (typeof size !== 'number' || !Number.isFinite(size)) return PET_SIZE_DEFAULT;
@@ -65,6 +66,9 @@ const MIME_TYPES = {
 let petWin = null;
 let panelWin = null;
 let alarmWin = null;
+let gameWin = null;
+let isGameMaximized = false;
+let gamePreMaxBounds = null;
 let tray = null;
 let staticServer = null;
 let staticPort = null;
@@ -138,11 +142,20 @@ function applyLifecycleToggle(enabled) {
   return nextState;
 }
 
+function resolveSafeStaticFile(rootDir, subPath) {
+  const filePath = path.resolve(rootDir, `.${subPath}`);
+  const rel = path.relative(rootDir, filePath);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return filePath;
+}
+
 function startStaticServer() {
   if (isDev) return Promise.resolve(5173);
   if (staticServer && staticPort) return Promise.resolve(staticPort);
 
   const distRoot = path.resolve(__dirname, '..', 'dist');
+  const minigameDistRoot = path.resolve(distRoot, 'minigame');
+  const minigameSourceDistRoot = path.resolve(__dirname, '..', '小游戏', 'dist');
 
   const createServerInstance = () =>
     http.createServer((req, res) => {
@@ -151,12 +164,35 @@ function startStaticServer() {
         let relPath = decodeURIComponent(parsed.pathname);
         if (relPath === '/') relPath = '/index.html';
 
-        const filePath = path.resolve(distRoot, `.${relPath}`);
-        const rel = path.relative(distRoot, filePath);
-        if (rel.startsWith('..') || path.isAbsolute(rel)) {
-          res.writeHead(403);
-          res.end('Forbidden');
+        let filePath = null;
+        if (relPath === '/minigame') {
+          res.writeHead(302, { Location: '/minigame/' });
+          res.end();
           return;
+        }
+        if (relPath.startsWith('/minigame/')) {
+          const subPath =
+            relPath === '/minigame/' ? '/index.html' : relPath.slice('/minigame'.length);
+          const primary = resolveSafeStaticFile(minigameDistRoot, subPath);
+          const fallback = resolveSafeStaticFile(minigameSourceDistRoot, subPath);
+          if (!primary && !fallback) {
+            res.writeHead(403);
+            res.end('Forbidden');
+            return;
+          }
+          filePath =
+            primary && fs.existsSync(primary)
+              ? primary
+              : fallback && fs.existsSync(fallback)
+                ? fallback
+                : primary || fallback;
+        } else {
+          filePath = resolveSafeStaticFile(distRoot, relPath);
+          if (!filePath) {
+            res.writeHead(403);
+            res.end('Forbidden');
+            return;
+          }
         }
 
         fs.readFile(filePath, (err, data) => {
@@ -632,6 +668,114 @@ function openAlarmWindow(arg) {
   });
 }
 
+function computeGameWindowBounds() {
+  const display =
+    petWin && !petWin.isDestroyed()
+      ? screen.getDisplayMatching(petWin.getBounds())
+      : screen.getPrimaryDisplay();
+  const workArea = display.workArea;
+  const maxW = Math.max(720, Math.floor(workArea.width * 0.88));
+  const maxH = Math.max(480, Math.floor(workArea.height * 0.90));
+  let width = Math.min(1280, maxW);
+  let height = Math.round(width / GAME_ASPECT_RATIO);
+  if (height > maxH) {
+    height = maxH;
+    width = Math.round(height * GAME_ASPECT_RATIO);
+  }
+  const x = Math.round(workArea.x + (workArea.width - width) / 2);
+  const y = Math.round(workArea.y + (workArea.height - height) / 2);
+  return {
+    x,
+    y,
+    width,
+    height,
+    minWidth: Math.min(960, width),
+    minHeight: Math.min(600, height),
+  };
+}
+
+function toggleGameWindowMaximize() {
+  if (!gameWin || gameWin.isDestroyed()) return false;
+  if (!isGameMaximized) {
+    const currentBounds = gameWin.getBounds();
+    gamePreMaxBounds = currentBounds;
+    const display = screen.getDisplayMatching(currentBounds);
+    const workArea = display.workArea;
+    gameWin.setAspectRatio(0);
+    gameWin.setBounds({
+      x: workArea.x,
+      y: workArea.y,
+      width: workArea.width,
+      height: workArea.height,
+    });
+    isGameMaximized = true;
+  } else {
+    const restoreBounds = gamePreMaxBounds || computeGameWindowBounds();
+    gameWin.setBounds({
+      x: restoreBounds.x,
+      y: restoreBounds.y,
+      width: restoreBounds.width,
+      height: restoreBounds.height,
+    });
+    gameWin.setAspectRatio(GAME_ASPECT_RATIO);
+    isGameMaximized = false;
+  }
+  gameWin.webContents.send('pet:sync', {
+    event: 'game-maximize-state',
+    payload: isGameMaximized,
+  });
+  return isGameMaximized;
+}
+
+function openGameWindow() {
+  if (gameWin && !gameWin.isDestroyed()) {
+    if (gameWin.isMinimized()) gameWin.restore();
+    gameWin.show();
+    gameWin.focus();
+    return;
+  }
+
+  const bounds = computeGameWindowBounds();
+  isGameMaximized = false;
+  gamePreMaxBounds = null;
+
+  gameWin = new BrowserWindow({
+    width: bounds.width,
+    height: bounds.height,
+    x: bounds.x,
+    y: bounds.y,
+    minWidth: bounds.minWidth,
+    minHeight: bounds.minHeight,
+    show: false,
+    transparent: true,
+    frame: false,
+    resizable: true,
+    maximizable: false,
+    alwaysOnTop: false,
+    backgroundColor: '#00000000',
+    icon: resolveTrayIcon(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  gameWin.setAspectRatio(GAME_ASPECT_RATIO);
+  attachWindowDiagnostics(gameWin, 'gameWin');
+
+  gameWin.once('ready-to-show', () => {
+    if (gameWin && !gameWin.isDestroyed()) gameWin.show();
+  });
+
+  gameWin.loadURL(getAppUrl({ mode: 'desktop-game' }));
+  gameWin.on('closed', () => {
+    gameWin = null;
+    isGameMaximized = false;
+    gamePreMaxBounds = null;
+  });
+}
+
 function resolveTrayIcon() {
   const distIcon = path.join(__dirname, '..', 'dist', 'sprites', 'idle.png');
   const publicIcon = path.join(__dirname, '..', 'public', 'sprites', 'idle.png');
@@ -707,6 +851,10 @@ function createTray() {
       {
         label: '🎛️ 控制台',
         click: () => openPanelWindow('settings'),
+      },
+      {
+        label: '🔥 赛博炼蛊',
+        click: () => openGameWindow(),
       },
       { type: 'separator' },
       {
@@ -933,6 +1081,10 @@ if (!gotLock) {
       openPanelWindow(arg || 'settings');
     });
 
+    ipcMain.on('pet:open-game', () => {
+      openGameWindow();
+    });
+
     ipcMain.on('pet:open-alarm', (_event, arg) => {
       openAlarmWindow(arg);
     });
@@ -961,6 +1113,27 @@ if (!gotLock) {
 
     ipcMain.handle('agy:set-lifecycle-enabled', (_event, enabled) => {
       return applyLifecycleToggle(Boolean(enabled));
+    });
+
+    ipcMain.on('pet:minimize-window', (event) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (win && !win.isDestroyed() && win !== petWin) {
+        win.minimize();
+      }
+    });
+
+    ipcMain.handle('pet:toggle-maximize-window', (event) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win || win.isDestroyed() || win === petWin) return false;
+      if (win === gameWin) {
+        return toggleGameWindowMaximize();
+      }
+      if (win.isMaximized()) {
+        win.unmaximize();
+        return false;
+      }
+      win.maximize();
+      return true;
     });
 
     ipcMain.on('pet:close-window', (event) => {

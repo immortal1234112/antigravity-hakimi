@@ -105,7 +105,10 @@ export interface DesktopPetBridge {
   dockToEdge: (edge: DockEdge) => void;
   setPetSize: (size: number) => void;
   openPanel: (tab?: PanelTab, preset?: WorkshopPresetPayload | null) => void;
+  openGame: () => void;
   openAlarm: (style?: AlarmModalMode, quotaAlert?: QuotaAlertPayload | null) => void;
+  minimizeCurrentWindow: () => void;
+  toggleMaximizeCurrentWindow: () => Promise<boolean>;
   closeCurrentWindow: () => void;
   copyImageDataUrl: (dataUrl: string) => Promise<boolean>;
   getAgyUsage: () => Promise<AgyUsageSnapshot>;
